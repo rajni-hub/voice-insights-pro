@@ -1,0 +1,104 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# ---- Virtual environments ----
+venv/
+env/
+ENV/
+.venv/
+bin/
+include/
+share/
+pyvenv.cfg
+
+# ---- Environment / secrets ----
+.env
+.env.*
+*.key
+*.pem
+secrets.json
+
+# ---- Databases ----
+*.db
+*.sqlite
+*.sqlite3
+recordings.db
+
+# ---- Logs ----
+*.log
+server.log
+logs/
+
+# ---- Data exports / generated data ----
+*.csv
+analysis_history_export.csv
+recordings_export.csv
+
+# ---- ML models / weights / cache ----
+models/*
+!models/.gitkeep
+*.pt
+*.pth
+*.onnx
+*.h5
+*.pkl
+*.joblib
+*.bin
+*.ckpt
+.cache/
+
+# ---- Audio / media uploads ----
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+uploads/
+recordings/
+
+# ---- Orange Data Mining workflow temp ----
+*.tmp
+
+# ---- Jupyter ----
+.ipynb_checkpoints/
+
+# ---- Testing / coverage ----
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# ---- macOS ----
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# ---- IDE / editors ----
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

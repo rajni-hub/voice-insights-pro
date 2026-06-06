@@ -1,0 +1,334 @@
+# IMPORTANT CODE SNIPPETS - ML-Powered Real-time Audio Analysis System
+# ============================================================================
+
+# 1. MAIN APPLICATION ENTRY POINT (web_app.py)
+# ============================================================================
+from flask import Flask, render_template, request, jsonify
+from flask_socketio import SocketIO, emit
+import torch
+import numpy as np
+from ml_services.whisper_transcriber import WhisperTranscriber
+from ml_services.sentiment_analyzer import SentimentAnalyzer
+from ml_services.intent_detector import IntentDetector
+from ml_services.emotion_detector import EmotionDetector
+
+app = Flask(__name__)
+socketio = SocketIO(app, cors_allowed_origins="*")
+
+# Lazy loading of ML models
+models = {
+    'whisper': None,
+    'sentiment': None,
+    'intent': None,
+    'emotion': None
+}
+
+def get_model(model_type):
+    """Lazy load ML models to reduce startup time"""
+    if models[model_type] is None:
+        if model_type == 'whisper':
+            models[model_type] = WhisperTranscriber()
+        elif model_type == 'sentiment':
+            models[model_type] = SentimentAnalyzer()
+        elif model_type == 'intent':
+            models[model_type] = IntentDetector()
+        elif model_type == 'emotion':
+            models[model_type] = EmotionDetector()
+    return models[model_type]
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@socketio.on('start_recording')
+def handle_start_recording():
+    """Handle real-time audio analysis session"""
+    emit('status', {'status': 'recording'})
+
+@socketio.on('audio_data')
+def handle_audio_data(data):
+    """Process incoming audio chunks in real-time"""
+    try:
+        # Convert audio data to numpy array
+        audio_array = np.frombuffer(data['audio'], dtype=np.float32)
+        
+        # Get models (lazy loaded)
+        transcriber = get_model('whisper')
+        sentiment_analyzer = get_model('sentiment')
+        intent_detector = get_model('intent')
+        emotion_detector = get_model('emotion')
+        
+        # Real-time processing pipeline
+        transcript = transcriber.transcribe_chunk(audio_array)
+        sentiment = sentiment_analyzer.analyze(transcript)
+        intent = intent_detector.detect_intent(transcript)
+        emotion = emotion_detector.detect_emotion(audio_array)
+        
+        # Emit real-time updates
+        emit('transcript_update', {
+            'text': transcript,
+            'sentiment': sentiment,
+            'intent': intent,
+            'emotion': emotion
+        })
+        
+    except Exception as e:
+        emit('error', {'message': str(e)})
+
+# 2. WHISPER TRANSCRIBER (ml_services/whisper_transcriber.py)
+# ============================================================================
+import whisper
+import numpy as np
+
+class WhisperTranscriber:
+    def __init__(self, model_size="base"):
+        self.model = whisper.load_model(model_size)
+        self.sample_rate = 16000
+        
+    def transcribe_chunk(self, audio_chunk):
+        """Transcribe audio chunk to text"""
+        # Ensure audio is in correct format
+        if len(audio_chunk) == 0:
+            return ""
+            
+        # Convert to mono if stereo
+        if len(audio_chunk.shape) > 1:
+            audio_chunk = np.mean(audio_chunk, axis=1)
+            
+        # Normalize audio
+        audio_chunk = audio_chunk.astype(np.float32)
+        if np.max(np.abs(audio_chunk)) > 0:
+            audio_chunk = audio_chunk / np.max(np.abs(audio_chunk))
+            
+        # Transcribe
+        result = self.model.transcribe(audio_chunk, language="en")
+        return result["text"].strip()
+
+# 3. SENTIMENT ANALYZER (ml_services/sentiment_analyzer.py)
+# ============================================================================
+from transformers import pipeline
+
+class SentimentAnalyzer:
+    def __init__(self, model_name="cardiffnlp/twitter-roberta-base-sentiment-latest"):
+        self.analyzer = pipeline(
+            "sentiment-analysis",
+            model=model_name,
+            tokenizer=model_name,
+            max_length=512,
+            truncation=True
+        )
+        
+    def analyze(self, text):
+        """Analyze sentiment of text"""
+        if not text.strip():
+            return {"sentiment": "NEUTRAL", "confidence": 0.5}
+            
+        result = self.analyzer(text)[0]
+        
+        # Normalize labels to POSITIVE/NEGATIVE/NEUTRAL
+        label_map = {
+            "positive": "POSITIVE",
+            "negative": "NEGATIVE",
+            "neutral": "NEUTRAL",
+            "LABEL_0": "NEGATIVE",
+            "LABEL_1": "NEUTRAL",
+            "LABEL_2": "POSITIVE"
+        }
+        
+        sentiment = label_map.get(result["label"].lower(), "NEUTRAL")
+        confidence = float(result["score"])
+        
+        return {
+            "sentiment": sentiment,
+            "confidence": confidence
+        }
+
+# 4. INTENT DETECTOR (ml_services/intent_detector.py)
+# ============================================================================
+from transformers import pipeline
+
+class IntentDetector:
+    def __init__(self, model_name="facebook/bart-large-mnli"):
+        self.classifier = pipeline("zero-shot-classification", model=model_name)
+        self.intent_labels = [
+            "question", "request", "command", "statement", "complaint",
+            "suggestion", "agreement", "disagreement", "emotion", "information"
+        ]
+        
+    def detect_intent(self, text):
+        """Detect intent from text using zero-shot classification"""
+        if not text.strip():
+            return {"intent": "statement", "confidence": 0.5}
+            
+        result = self.classifier(text, self.intent_labels)
+        
+        return {
+            "intent": result["labels"][0],
+            "confidence": float(result["scores"][0])
+        }
+
+# 5. EMOTION DETECTOR (ml_services/emotion_detector.py)
+# ============================================================================
+import torch
+from transformers import Wav2Vec2Processor, Wav2Vec2ForSequenceClassification
+
+class EmotionDetector:
+    def __init__(self, model_name="superb/hubert-large-superb-er"):
+        self.processor = Wav2Vec2Processor.from_pretrained(model_name)
+        self.model = Wav2Vec2ForSequenceClassification.from_pretrained(model_name)
+        self.emotion_labels = ["angry", "calm", "disgust", "fearful", "happy", "neutral", "sad", "surprised"]
+        
+    def detect_emotion(self, audio_array):
+        """Detect emotion from audio using HuBERT model"""
+        if len(audio_array) == 0:
+            return {"emotion": "NEUTRAL", "confidence": 0.5}
+            
+        # Preprocess audio
+        inputs = self.processor(audio_array, sampling_rate=16000, return_tensors="pt", padding=True)
+        
+        # Get predictions
+        with torch.no_grad():
+            logits = self.model(**inputs).logits
+            
+        # Get emotion with highest probability
+        predicted_ids = torch.argmax(logits, dim=-1)
+        emotion = self.emotion_labels[predicted_ids.item()].upper()
+        confidence = torch.softmax(logits, dim=-1)[0][predicted_ids].item()
+        
+        return {
+            "emotion": emotion,
+            "confidence": float(confidence)
+        }
+
+# 6. DATABASE MANAGER (database.py)
+# ============================================================================
+import sqlite3
+import json
+from datetime import datetime
+
+def init_database():
+    """Initialize SQLite database with tables"""
+    conn = sqlite3.connect('recordings.db')
+    cursor = conn.cursor()
+    
+    # Create recordings table
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS recordings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            transcript TEXT NOT NULL,
+            sentiment TEXT,
+            intent TEXT,
+            emotion TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    
+    # Create analysis history table for real-time data
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS analysis_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            recording_id INTEGER,
+            timestamp REAL,
+            sentiment TEXT,
+            sentiment_confidence REAL,
+            intent TEXT,
+            intent_confidence REAL,
+            emotion TEXT,
+            emotion_confidence REAL,
+            FOREIGN KEY (recording_id) REFERENCES recordings (id)
+        )
+    ''')
+    
+    conn.commit()
+    return conn
+
+def save_recording(transcript, sentiment, intent, emotion):
+    """Save complete recording analysis"""
+    conn = init_database()
+    cursor = conn.cursor()
+    
+    cursor.execute('''
+        INSERT INTO recordings (transcript, sentiment, intent, emotion)
+        VALUES (?, ?, ?, ?)
+    ''', (transcript, json.dumps(sentiment), json.dumps(intent), json.dumps(emotion)))
+    
+    recording_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    
+    return recording_id
+
+# 7. FRONTEND JAVASCRIPT (static/js/app.js) - KEY FUNCTIONS
+# ============================================================================
+// WebSocket connection for real-time updates
+const socket = io();
+
+// Real-time audio processing
+async function startRecording() {
+    const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+            sampleRate: 16000,
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true
+        }
+    });
+    
+    const mediaRecorder = new MediaRecorder(stream);
+    
+    mediaRecorder.ondataavailable = (event) => {
+        // Send audio chunks to server via WebSocket
+        socket.emit('audio_data', {
+            audio: event.data,
+            timestamp: Date.now()
+        });
+    };
+    
+    mediaRecorder.start(1000); // Collect 1-second chunks
+}
+
+// Handle real-time updates from server
+socket.on('transcript_update', (data) => {
+    updateTranscript(data.text);
+    updateSentiment(data.sentiment);
+    updateIntent(data.intent);
+    updateEmotion(data.emotion);
+    updateCharts(data);
+});
+
+// 8. MAIN APPLICATION FLOW
+# ============================================================================
+# 1. User clicks "Start Recording" in browser
+# 2. JavaScript captures microphone audio in 1-second chunks
+# 3. Audio chunks sent to Flask server via WebSocket
+# 4. Server processes each chunk through ML pipeline:
+#    - Whisper transcribes audio → text
+#    - RoBERTa analyzes sentiment → POSITIVE/NEGATIVE/NEUTRAL
+#    - BART detects intent → question/request/command/etc
+#    - HuBERT recognizes emotion → happy/sad/angry/neutral
+# 5. Results sent back to browser via WebSocket
+# 6. JavaScript updates UI in real-time
+# 7. Data saved to SQLite database for history
+# 8. Charts update with live data visualization
+
+# 9. KEY TECHNOLOGIES & LIBRARIES
+# ============================================================================
+# Backend:
+# - Flask: Web framework
+# - Flask-SocketIO: Real-time WebSocket communication
+# - PyTorch: ML model inference
+# - Transformers (Hugging Face): Pre-trained models
+# - SQLite: Data persistence
+# 
+# Frontend:
+# - HTML5/CSS3: Structure and styling
+# - JavaScript: Interactivity
+# - Socket.IO: Real-time communication
+# - Chart.js: Data visualization
+# - Web Audio API: Microphone access
+# 
+# ML Models:
+# - Whisper: Speech-to-text
+# - RoBERTa: Sentiment analysis
+# - BART: Intent detection
+# - HuBERT: Emotion recognition

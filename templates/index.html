@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ML-Powered Audio Analysis</title>
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/style.css') }}"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  </head>
+  <body>
+    <div class="app-container">
+      <!-- Header -->
+      <header class="header">
+        <div class="header-content">
+          <h1>VoiceInsight Pro</h1>
+          <p class="subtitle">
+            Real-time ML-powered sentiment, intent & emotion detection
+          </p>
+        </div>
+      </header>
+
+      <!-- Main Single Page Layout -->
+      <div class="single-page-layout">
+        <!-- Top Section: Controls & Analysis Cards -->
+        <section class="top-section">
+          <!-- Controls -->
+          <div class="controls-card">
+            <h2>Controls</h2>
+            <div class="controls">
+              <button id="startBtn" class="btn btn-primary">
+                Start Recording
+              </button>
+              <button id="stopBtn" class="btn btn-secondary" disabled>
+                Stop Recording
+              </button>
+            </div>
+            <div class="status-info">
+              <span class="status-dot ready" id="statusDot"></span>
+              <span id="statusText" class="status-text">Ready</span>
+            </div>
+          </div>
+
+          <!-- Analysis Cards Grid (4 cards) -->
+          <div class="analysis-grid-4">
+            <div class="analysis-card">
+              <div class="card-header">
+                <span class="card-title">Transcript</span>
+              </div>
+              <div
+                id="transcriptDisplay"
+                class="card-content transcript-content"
+              >
+                No transcript yet...
+              </div>
+            </div>
+
+            <div class="analysis-card">
+              <div class="card-header">
+                <span class="card-title">Sentiment</span>
+              </div>
+              <div class="card-content">
+                <div class="metric-display">
+                  <span id="sentimentLabel" class="metric-value">-</span>
+                  <span id="sentimentValue" class="metric-confidence">0%</span>
+                </div>
+                <div class="progress-bar">
+                  <div id="sentimentBar" class="progress-fill"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="analysis-card">
+              <div class="card-header">
+                <span class="card-title">Intent</span>
+              </div>
+              <div class="card-content">
+                <div class="metric-display">
+                  <span id="intentLabel" class="metric-value">-</span>
+                  <span id="intentValue" class="metric-confidence">0%</span>
+                </div>
+                <div class="progress-bar">
+                  <div id="intentBar" class="progress-fill"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="analysis-card" id="emotionCard">
+              <div class="card-header">
+                <span class="card-title">Emotion</span>
+              </div>
+              <div class="card-content">
+                <div class="metric-display">
+                  <span id="emotionLabel" class="metric-value">-</span>
+                  <span id="emotionValue" class="metric-confidence">0%</span>
+                </div>
+                <div class="progress-bar">
+                  <div id="emotionBar" class="progress-fill"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Middle Section: Charts -->
+        <section class="charts-section">
+          <h2>Analysis Trends</h2>
+          <div class="charts-grid">
+            <div class="chart-card">
+              <h3>Sentiment Over Time</h3>
+              <canvas id="sentimentChart"></canvas>
+            </div>
+            <div class="chart-card">
+              <h3>Intent Confidence</h3>
+              <canvas id="intentChart"></canvas>
+            </div>
+            <div class="chart-card">
+              <h3>Emotion Over Time</h3>
+              <canvas id="emotionChart"></canvas>
+            </div>
+            <div class="chart-card">
+              <h3>Emotion Intensity Heatmap</h3>
+              <canvas id="emotionHeatmap"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- Bottom Section: Recordings History (Scrollable) -->
+        <section class="recordings-section">
+          <h2>Recordings History</h2>
+          <div id="recordingsList" class="recordings-scrollable">
+            <!-- Recordings will be displayed here -->
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    <script>
+      // Clear localStorage on page load to match server-side cleared data
+      window.addEventListener("DOMContentLoaded", function () {
+        // Check if we should clear localStorage (set this to true after clearing server data)
+        const shouldClearStorage = sessionStorage.getItem("clearStorageOnLoad");
+
+        if (shouldClearStorage === "true") {
+          localStorage.removeItem("sentimentHistory");
+          localStorage.removeItem("intentHistory");
+          localStorage.removeItem("transcriptHistory");
+          localStorage.removeItem("emotionHistory");
+          localStorage.removeItem("analysisEntries");
+          sessionStorage.removeItem("clearStorageOnLoad");
+          console.log(
+            "🗑️ Cleared localStorage to match server-side cleared data"
+          );
+        }
+      });
+    </script>
+  </body>
+</html>

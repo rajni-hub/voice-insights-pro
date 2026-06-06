@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test App Connection</title>
+</head>
+<body>
+    <h1>Testing WebSocket Connection</h1>
+    <div id="status">Connecting...</div>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script>
+        const socket = io();
+        socket.on('connect', () => {
+            document.getElementById('status').textContent = 'Connected!';
+            console.log('✅ WebSocket connected');
+        });
+        socket.on('disconnect', () => {
+            document.getElementById('status').textContent = 'Disconnected';
+            console.log('❌ WebSocket disconnected');
+        });
+        socket.on('status', (data) => {
+            console.log('Status update:', data);
+        });
+    </script>
+</body>
+</html>
